@@ -81,7 +81,7 @@ def test_audit_pure_noise_and_extra_n_trials() -> None:
     df = pd.DataFrame(data, columns=[f"v{i}" for i in range(15)])
 
     res_base = audit(df, n_boot=400, pbo_blocks=8, seed=0)
-    res_more = audit(df, n_trials=300, n_boot=400, pbo_blocks=8, seed=0)
+    res_more = audit(df, n_trials=300, n_boot=400, pbo_blocks=8, seed=0, sr_variance=0.01)
 
     assert res_more.n_observed_trials == 15
     assert res_more.n_trials == 300
@@ -202,12 +202,33 @@ def test_audit_validation_errors() -> None:
         audit(df, selected=10, n_boot=50, pbo_blocks=4)
     with pytest.raises(ValueError, match="selected"):
         audit(arr, selected=-1, n_boot=50, pbo_blocks=4)
-    with pytest.raises(ValueError, match="1 column"):
+    with pytest.raises(ValueError, match="sr_variance"):
         audit(arr[:, 0], n_trials=10, n_boot=50, pbo_blocks=4)
+    with pytest.raises(ValueError, match="sr_variance"):
+        audit(df, n_trials=10, n_boot=50, pbo_blocks=4, sr_variance=-0.1)
+    with pytest.raises(ValueError, match="sr_variance"):
+        audit(df, n_trials=10, n_boot=50, pbo_blocks=4, sr_variance=float("nan"))
 
     dup_df = pd.DataFrame(arr[:, :2], columns=["dup", "dup"])
     with pytest.raises(ValueError, match="multiple times"):
         audit(dup_df, selected="dup", n_boot=50, pbo_blocks=4)
+
+
+def test_audit_refuses_subset_variance_for_larger_search() -> None:
+    rng = np.random.default_rng(23)
+    winner = rng.normal(0.004, 0.01, size=320)
+    # Three near-identical winners: their Sharpe variance is tiny, so using
+    # it with a much larger n_trials would report a high primary DSR.
+    data = np.column_stack([winner + rng.normal(0.0, 0.0001, size=320) for _ in range(3)])
+
+    with pytest.raises(ValueError, match="sr_variance"):
+        audit(data, n_trials=10_000, n_boot=50, pbo_blocks=4, seed=0)
+
+    # A variance measured on the whole search is accepted and recorded, and
+    # the tight cluster no longer produces a high primary DSR.
+    res = audit(data, n_trials=10_000, n_boot=50, pbo_blocks=4, seed=0, sr_variance=0.04)
+    assert res.dsr.sr_variance == pytest.approx(0.04)
+    assert res.dsr.probability < 0.95
 
 
 def test_small_sample_threshold_constant() -> None:
