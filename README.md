@@ -163,11 +163,21 @@ print(f"observed={result.observed:.3f}R, null_mean={result.null_mean:.3f}R, p={r
 
 Conventions used across all modules:
 
+- Report labels and lookahead values serialize NaN as JSON null and infinities as the strings "inf" and "-inf".
+
 - **Input shape**: `T x N` matrix with rows in chronological order (oldest
   first) and columns as trials.
 - **Units**: Sharpe ratios are **per period**, never annualised silently. Use
   `sharpe.annualise` / `sharpe.deannualise` to convert.
 - **Kurtosis**: **Pearson** kurtosis (normal = 3), not excess kurtosis.
+- **Sample estimates**: the Sharpe ratio uses the sample standard deviation
+  of returns. DSR uses the sample variance of the supplied trial Sharpe
+  ratios. Both use `ddof=1`.
+- **MinTRL**: `min_track_record_length` returns `math.inf`
+  when the observed Sharpe ratio is at or below the benchmark.
+- **PBO**: the leftmost column wins an in-sample tie.
+  Out-of-sample ties receive the average rank. With an odd number of trials,
+  a winner ranked exactly at the median counts as overfit (`logit = 0`).
 - **Validation**: NaN, infinite values, constant series, and too-short inputs
   raise `ValueError` instead of being silently dropped or filled.
 
@@ -252,16 +262,25 @@ Parts of this library were written with the help of AI assistants (Anthropic
 Claude, OpenAI Codex and Google Gemini wrote code; Gemini also reviewed the
 formulas) and
 reviewed by the maintainer; every formula is tested against published values or
-an independent implementation.
+an independent implementation. OpenAI ChatGPT assisted with the
+Benjamini-Hochberg implementation, documentation, and tests.
 
 ## Related tools
 
-Same author, same goal of honest backtests:
+Companion projects for reproducible research and review:
 
 - [vintagelog](https://github.com/javadzareei/vintagelog): point-in-time store for external data, so a
   backtest never sees a value before it was published.
 - [rawseal](https://github.com/javadzareei/rawseal): crash-safe archive for raw event streams such as
   market data.
+- [reprojob](https://github.com/javadzareei/reprojob): runs declarative jobs and records the inputs,
+  outputs, and environment needed to reproduce them.
+- [review-ledger](https://github.com/javadzareei/review-ledger): records independent reviews and
+  summarizes disagreements.
+- [coordledger](https://github.com/javadzareei/coordledger): coordinates work on a shared machine
+  with a Git-backed checklist.
+- [drive2git](https://github.com/javadzareei/drive2git): archives Google AI Studio chats from Drive
+  into a Git branch.
 
 ## Contributing
 
