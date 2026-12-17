@@ -85,6 +85,12 @@ kurtosis $`\hat\gamma_4`$:
   can trigger an inconsistent-moments `ValueError`.
 - **Undercounting `n_trials`**: count every strategy or parameter set tried,
   including variants discarded early.
+- **Subset `sr_variance`**: the cross-trial Sharpe variance must describe the
+  whole search counted by `n_trials`. Estimating it from a kept subset (for
+  example a few similar winners) understates the spread, makes `SR_0` too
+  small, and inflates DSR. `audit()` therefore refuses `n_trials` larger than
+  the number of supplied columns unless `sr_variance` measured on the whole
+  search is passed.
 - **Serial correlation**: the Mertens variance term assumes IID period returns;
   for strongly autocorrelated returns, pair DSR with the stationary-bootstrap
   tests in `overfit_audit.bootstrap`.
