@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Migration:** `audit()` now refuses `n_trials` larger than the number of
+  supplied trial columns unless `sr_variance` measured on the whole search is
+  passed, instead of estimating the cross-trial Sharpe variance from the
+  supplied subset and overstating the primary DSR. Pass `sr_variance=...`, or
+  supply every trial column. (#66)
+
 ## [0.3.0] - 2026-12-16
 
 ### Changed
