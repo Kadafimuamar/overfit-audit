@@ -137,6 +137,17 @@ def test_audit_rejects_out_of_range_position_even_if_it_is_a_label() -> None:
         audit(df, selected=7, n_boot=50, pbo_blocks=4, seed=0)
 
 
+@pytest.mark.parametrize("rows", [248, 249, 250])
+def test_markdown_reports_dropped_pbo_rows(rows: int) -> None:
+    data = np.random.default_rng(42).normal(size=(rows, 3))
+    result = audit(data, n_boot=50, pbo_blocks=8, seed=42)
+    line = next(line for line in result.to_markdown().splitlines() if "PBO (CSCV)" in line)
+    if rows % 8:
+        assert f"oldest rows dropped = {rows % 8}" in line
+    else:
+        assert "rows dropped" not in line
+
+
 def test_audit_skips_pbo_when_short_or_single_column() -> None:
     rng = np.random.default_rng(11)
     short = rng.normal(0.0, 0.01, size=(40, 4))
@@ -214,23 +225,6 @@ def test_audit_validation_errors() -> None:
         audit(dup_df, selected="dup", n_boot=50, pbo_blocks=4)
 
 
-def test_audit_refuses_subset_variance_for_larger_search() -> None:
-    rng = np.random.default_rng(23)
-    winner = rng.normal(0.004, 0.01, size=320)
-    # Three near-identical winners: their Sharpe variance is tiny, so using
-    # it with a much larger n_trials would report a high primary DSR.
-    data = np.column_stack([winner + rng.normal(0.0, 0.0001, size=320) for _ in range(3)])
-
-    with pytest.raises(ValueError, match="sr_variance"):
-        audit(data, n_trials=10_000, n_boot=50, pbo_blocks=4, seed=0)
-
-    # A variance measured on the whole search is accepted and recorded, and
-    # the tight cluster no longer produces a high primary DSR.
-    res = audit(data, n_trials=10_000, n_boot=50, pbo_blocks=4, seed=0, sr_variance=0.04)
-    assert res.dsr.sr_variance == pytest.approx(0.04)
-    assert res.dsr.probability < 0.95
-
-
 def test_small_sample_threshold_constant() -> None:
     assert report.SMALL_SAMPLE_T == 30
     assert "SMALL_SAMPLE_T" in report.__all__
@@ -273,3 +267,29 @@ def test_small_sample_warning_leaves_p_values_unchanged() -> None:
     assert res.reality_check == rc
     assert res.spa == sp
     assert res.stepm.to_dict() == st.to_dict()
+
+
+def test_nonfinite_json_values_match_lookahead() -> None:
+    from overfit_audit.lookahead import _json_value
+    from overfit_audit.report import _json_label
+
+    for encode in (_json_label, _json_value):
+        values = (float("nan"), float("inf"), float("-inf"), 2.5)
+        assert encode(values) == [None, "inf", "-inf", 2.5]
+
+
+def test_audit_refuses_subset_variance_for_larger_search() -> None:
+    rng = np.random.default_rng(23)
+    winner = rng.normal(0.004, 0.01, size=320)
+    # Three near-identical winners: their Sharpe variance is tiny, so using
+    # it with a much larger n_trials would report a high primary DSR.
+    data = np.column_stack([winner + rng.normal(0.0, 0.0001, size=320) for _ in range(3)])
+
+    with pytest.raises(ValueError, match="sr_variance"):
+        audit(data, n_trials=10_000, n_boot=50, pbo_blocks=4, seed=0)
+
+    # A variance measured on the whole search is accepted and recorded, and
+    # the tight cluster no longer produces a high primary DSR.
+    res = audit(data, n_trials=10_000, n_boot=50, pbo_blocks=4, seed=0, sr_variance=0.04)
+    assert res.dsr.sr_variance == pytest.approx(0.04)
+    assert res.dsr.probability < 0.95
