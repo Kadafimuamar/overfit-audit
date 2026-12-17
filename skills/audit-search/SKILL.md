@@ -22,14 +22,14 @@ pip install overfit-audit
 Ask the user for:
 
 - **Trial returns**: a `T x N` table (CSV, Parquet, NumPy array, or pandas DataFrame) of per-period returns in chronological order (oldest first), with one column per strategy variant.
-- **Total trials tried (`n_trials`)**: the true number of variants evaluated during the search, including any discarded variants whose return series were not saved. Always state this number explicitly in the report.
+- **Total trials tried (`n_trials`)**: the true number of variants evaluated during the search, including any discarded variants whose return series were not saved. Always state this number explicitly in the report. If `n_trials` exceeds the number of supplied columns, also ask for `sr_variance`: the cross-trial variance of per-period Sharpe ratios measured across the whole search, including discarded variants. `audit()` refuses `n_trials > N` without it, because a subset's variance does not describe the whole search; never estimate it from the supplied subset.
 - **Optional**: the chosen column (`selected`, defaults to highest per-period Sharpe), a `benchmark` (scalar or length-`T` series, default `0.0`), `n_boot` (default `2000`), and `pbo_blocks` (even integer `>= 4`, default `16`).
 
 ## 3. Load and run
 
 Load the returns into a chronological `T x N` pandas DataFrame or NumPy array with no NaN, infinite, or constant columns (do not silently drop or fill bad data; report validation errors to the user). Call:
 
-`overfit_audit.audit(returns, selected=None, benchmark=0.0, n_trials=None, n_boot=2000, pbo_blocks=16, seed=0)`
+`overfit_audit.audit(returns, selected=None, benchmark=0.0, n_trials=None, n_boot=2000, pbo_blocks=16, seed=0, sr_variance=None)`
 
 Inspect `report.to_markdown()` (and `report.to_dict()` if you need structured values).
 
@@ -58,10 +58,11 @@ from overfit_audit import audit
 
 rng = np.random.default_rng(0)
 returns = pd.DataFrame(
-    rng.normal(0.0, 0.01, size=(320, 20)),
-    columns=[f"variant_{i}" for i in range(20)],
+    rng.normal(0.0, 0.01, size=(320, 50)),
+    columns=[f"variant_{i}" for i in range(50)],
 )
 
+# All 50 trial series are supplied (n_trials == N), so no sr_variance is needed.
 report = audit(returns, n_trials=50, n_boot=500, pbo_blocks=8, seed=0)
 print(report.to_markdown())
 ```
