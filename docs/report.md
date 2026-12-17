@@ -1,6 +1,6 @@
 # Whole-search overfitting audit
 
-`audit(returns, selected=None, benchmark=0.0, n_trials=None, n_boot=2000, pbo_blocks=16, seed=0)`
+`audit(returns, selected=None, benchmark=0.0, n_trials=None, n_boot=2000, pbo_blocks=16, seed=0, sr_variance=None)`
 runs the library's main multiple-testing and overfitting diagnostics in one call
 and returns a frozen `AuditReport`.
 
@@ -27,6 +27,10 @@ and returns a frozen `AuditReport`.
 - `pbo_blocks`: even integer `>= 4` specifying the number of CSCV blocks. PBO
   is skipped with a note when `T < 4 * pbo_blocks` or `N < 2`.
 - `seed`: integer or `numpy.random.Generator` controlling the bootstrap draws.
+- `sr_variance`: variance across trials of the per-period Sharpe ratios,
+  measured on the whole search. Required when `n_trials` exceeds the number
+  of supplied columns; when given it is used for both DSR figures instead of
+  the variance estimated from the supplied subset.
 
 ## What the report computes
 
@@ -38,7 +42,12 @@ For the selected trial $s$ with per-period returns $r_{1,s}, \dots, r_{T,s}$:
    `overfit_audit.sharpe.probabilistic_sharpe_ratio`.
 3. **Deflated Sharpe ratio (primary)**: $\mathrm{DSR}$ computed with raw
    `n_trials` and cross-trial Sharpe variance estimated across the `N` supplied
-   columns (when `N = n_trials = 1`, `SR_0 = 0` and `DSR = PSR(0)`).
+   columns when they are the whole search (`n_trials = N`; when
+   `N = n_trials = 1`, `SR_0 = 0` and `DSR = PSR(0)`). When `n_trials > N`,
+   the variance must come from the whole search via `sr_variance`; without it
+   `audit()` raises `ValueError` instead of deflating by the subset variance,
+   which understates the spread of the full search (a few similar winners
+   would make `SR_0` too small and the primary DSR too high).
 4. **Deflated Sharpe ratio (secondary, effective N)**: $\mathrm{DSR}$ using the
    eigenvalue participation ratio $N_{\mathrm{eff}}$ from
    `overfit_audit.trials.effective_n(returns, method="eigen")`, scaled by
@@ -67,15 +76,18 @@ For the selected trial $s$ with per-period returns $r_{1,s}, \dots, r_{T,s}$:
 from overfit_audit import audit, nulls
 
 returns = nulls.gbm(n_obs=400, n_assets=20, seed=0)
-result = audit(returns, n_trials=100, n_boot=1000, pbo_blocks=8, seed=0)
+result = audit(returns, n_trials=100, n_boot=1000, pbo_blocks=8, seed=0, sr_variance=0.01)
 print(result.to_markdown())
 ```
 
 ## Pitfalls
 
 - **Undercounting `n_trials`**: if you ran 300 variants and only kept the top 20
-  return series, pass `n_trials=300`. Omitting discarded trials biases DSR
-  upward and biases PBO, Reality Check, SPA, and StepM toward false positives.
+  return series, pass `n_trials=300` together with `sr_variance` measured on
+  all 300 trials. Omitting discarded trials biases DSR upward and biases PBO,
+  Reality Check, SPA, and StepM toward false positives. Estimating the
+  cross-trial Sharpe variance from only the kept columns biases DSR upward
+  too, so `audit()` refuses `n_trials > N` without `sr_variance`.
 - **Effective-N downward bias**: the sample eigenvalue participation ratio is
   biased low unless `N << T`. Treat the effective-N DSR as a secondary
   diagnostic, never as the main pass/fail gate.
@@ -86,10 +98,9 @@ print(result.to_markdown())
   30), `audit()` adds a sentence to the notes saying these p-values are
   unreliable and sets `small_sample_warning` (also in `to_dict()`). It does not
   refuse the input or change any p-value.
-- **Single-column input with `n_trials > 1`**: cross-trial Sharpe variance
-  cannot be estimated from one return column, so `audit()` raises `ValueError`.
-  Use `sharpe.deflated_sharpe_ratio(..., sr_variance=...)` directly if you have
-  a separate variance estimate.
+- **Single-column input with `n_trials > 1`**: this is the `n_trials > N` case
+  above with `N = 1`, so `audit()` raises `ValueError` unless `sr_variance`
+  measured on the whole search is supplied.
 - **Units**: Sharpe ratios are per period. Supply excess returns if a nonzero
   risk-free rate matters for Sharpe, PSR, and DSR.
 
